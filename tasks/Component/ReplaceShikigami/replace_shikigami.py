@@ -11,7 +11,15 @@ from tasks.Utils.config_enum import ShikigamiClass
 from tasks.Component.ReplaceShikigami.assets import ReplaceShikigamiAssets
 import time
 from module.exception import GameStuckError
+
 class ReplaceShikigami(BaseTask, ReplaceShikigamiAssets):
+    _switch_class_max_loop = 20
+
+    @staticmethod
+    def _in_selected_region(click_img, selected_img):
+        """Check if click_img's match position falls within selected_img's search region."""
+        x, y, w, h = selected_img.roi_back
+        return x <= click_img.roi_front[0] <= x + w and y <= click_img.roi_front[1] <= y + h
 
 
     def in_shikigami_growth(self, screenshot=False) -> bool:
@@ -45,13 +53,20 @@ class ReplaceShikigami(BaseTask, ReplaceShikigamiAssets):
                        ShikigamiClass.UR: self.I_RS_UR}
         check_selected = match_selected[shikigami_class]
         check_click = match_click[shikigami_class]
-        # 选择式神的种类
+        loop_count = 0
         while 1:
+            loop_count += 1
+            if loop_count > self._switch_class_max_loop:
+                logger.error(f'switch_shikigami_class loop exceeded {self._switch_class_max_loop} iterations')
+                raise GameStuckError('Switch shikigami class stuck in loop')
             self.screenshot()
 
             if self.appear(check_selected):
                 break
             if self.appear(check_click, interval=1):
+                if self._in_selected_region(check_click, check_selected):
+                    logger.info(f'{check_click.name} matched in selected area, treating as selected')
+                    break
                 if self.wait_until_pos_stable(check_click, stable_time=1.5, timeout=3.5):
                     self.click(check_click)
                 continue

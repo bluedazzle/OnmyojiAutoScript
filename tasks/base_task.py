@@ -353,30 +353,26 @@ class BaseTask(GlobalGameAssets, CostumeBase):
         timeout_timer = Timer(timeout).start()
         stable_timer = Timer(stable_time).start()
         pre_roi_front, cur_roi_front = None, None
-        origin_roi_back = target.roi_back
+        pos_tolerance = 3
         while not timeout_timer.reached():
             self.maybe_screenshot(skip_first_screenshot)
             skip_first_screenshot = False
-            # 当前页面能够匹配到target
             if target.match(self.device.image, threshold=threshold):
-                cur_roi_front = target.roi_front
+                cur_roi_front = list(target.roi_front)
                 logger.info(f'Current:{cur_roi_front}, pre:{pre_roi_front}')
-                target.roi_back = pre_roi_front
-                # 上一次匹配到的位置还能匹配到target
-                if pre_roi_front is not None and target.match(self.device.image, threshold=threshold):
-                    # 到达稳定时间
-                    if stable_timer.reached():
-                        logger.info(f'{target.name} position has stabilized')
-                        target.roi_back = origin_roi_back
-                        return True
+                if pre_roi_front is not None:
+                    if (abs(cur_roi_front[0] - pre_roi_front[0]) <= pos_tolerance
+                            and abs(cur_roi_front[1] - pre_roi_front[1]) <= pos_tolerance):
+                        if stable_timer.reached():
+                            logger.info(f'{target.name} position has stabilized')
+                            return True
+                    else:
+                        stable_timer.reset()
                 else:
-                    stable_timer.reset()  # 上一次匹配到的位置这次匹配不到了, 重置定时器
+                    stable_timer.reset()
+                pre_roi_front = cur_roi_front
             else:
-                stable_timer.reset()  # 当前页面都匹配不到, 重置定时器
-            # 记录这一次的target位置
-            pre_roi_front = cur_roi_front
-            # 还原target的匹配区域
-            target.roi_back = origin_roi_back
+                stable_timer.reset()
         logger.warning(f'Wait until pos stable({target}) timeout')
         return False
 
